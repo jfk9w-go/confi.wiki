@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/jfk9w-go/confi/schema.go (83.1%)</option>
+				<option value="file0">github.com/jfk9w-go/confi/schema.go (71.3%)</option>
 				
 				</select>
 			</div>
@@ -73,7 +73,6 @@
 
 import (
         "reflect"
-        "regexp"
         "strings"
         "time"
 
@@ -82,11 +81,11 @@ import (
         "gopkg.in/yaml.v3"
 )
 
-type Formatted interface {
+type formatted interface {
         SchemaFormat() string
 }
 
-type Patterned interface {
+type patterned interface {
         SchemaPattern() string
 }
 
@@ -107,54 +106,109 @@ type Schema struct {
         Maximum          any     `yaml:"maximum,omitempty" prop:"inner" alias:"max"`
         ExclusiveMaximum any     `yaml:"exclusiveMaximum,omitempty" prop:"inner" alias:"xmax"`
         MultipleOf       any     `yaml:"multipleOf,omitempty" prop:"inner" alias:"mul"`
-        MinLength        *uint64 `yaml:"minLength,omitempty" prop:"inner" alias:"minlen"`
+        MinLength        uint64  `yaml:"minLength,omitempty" prop:"inner" alias:"minlen"`
         MaxLength        *uint64 `yaml:"maxLength,omitempty" prop:"inner" alias:"maxlen"`
 
         // properties below are applied to primitive or outer types
         Description   string  `yaml:"description,omitempty" prop:"outer" alias:"desc,doc"`
         Default       any     `yaml:"default,omitempty" prop:"outer" alias:"def"`
-        MinItems      *uint64 `yaml:"minItems,omitempty" prop:"outer" alias:"minsize"`
+        MinItems      uint64  `yaml:"minItems,omitempty" prop:"outer" alias:"minsize"`
         MaxItems      *uint64 `yaml:"maxItems,omitempty" prop:"outer" alias:"maxsize"`
         UniqueItems   bool    `yaml:"uniqueItems,omitempty" prop:"outer" alias:"unique"`
-        MinProperties *uint64 `yaml:"minProperties,omitempty" prop:"outer" alias:"minprops"`
+        MinProperties uint64  `yaml:"minProperties,omitempty" prop:"outer" alias:"minprops"`
         MaxProperties *uint64 `yaml:"maxProperties,omitempty" prop:"outer" alias:"maxprops"`
 }
 
-func makeSchema(source any, tag reflect.StructTag) (*Schema, error) <span class="cov8" title="1">{
-        value := reflect.ValueOf(source)
-        for value.Kind() == reflect.Pointer </span><span class="cov8" title="1">{
-                value = reflect.Indirect(value)
+func (s *Schema) ApplyDefaults(source any) error <span class="cov0" title="0">{
+        return s.applyDefaults(reflect.ValueOf(source))
+}</span>
+
+func (s *Schema) applyDefaults(value reflect.Value) error <span class="cov0" title="0">{
+        for value.Kind() == reflect.Ptr </span><span class="cov0" title="0">{
+                value = value.Elem()
         }</span>
 
-        <span class="cov8" title="1">var node yaml.Node
-        if err := node.Encode(value.Interface()); err != nil </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">if s.Default != nil </span><span class="cov0" title="0">{
+                value.Set(reflect.ValueOf(s.Default))
+                return nil
+        }</span>
+
+        <span class="cov0" title="0">if schema, ok := s.AdditionalProperties.(*Schema); ok </span><span class="cov0" title="0">{
+                for _, key := range value.MapKeys() </span><span class="cov0" title="0">{
+                        if err := schema.applyDefaults(value.MapIndex(key)); err != nil </span><span class="cov0" title="0">{
+                                return errors.Wrapf(err, "on key '%v'", key.Interface())
+                        }</span>
+                }
+
+                <span class="cov0" title="0">return nil</span>
+        }
+
+        <span class="cov0" title="0">if schema := s.Items; schema != nil </span><span class="cov0" title="0">{
+                for i := 0; i &lt; value.Len(); i++ </span><span class="cov0" title="0">{
+                        if err := schema.applyDefaults(value.Index(i)); err != nil </span><span class="cov0" title="0">{
+                                return errors.Wrapf(err, "on index %d", i)
+                        }</span>
+                }
+
+                <span class="cov0" title="0">return nil</span>
+        }
+
+        <span class="cov0" title="0">if properties := s.Properties; properties != nil </span><span class="cov0" title="0">{
+                for fieldNum := 0; fieldNum &lt; value.NumField(); fieldNum++ </span><span class="cov0" title="0">{
+                        field := value.Type().Field(fieldNum)
+                        options := getYAMLOptions(field)
+                        if options.inline </span><span class="cov0" title="0">{
+                                if err := s.applyDefaults(value.Field(fieldNum)); err != nil </span><span class="cov0" title="0">{
+                                        return errors.Wrapf(err, "on embedded field %s", field.Name)
+                                }</span>
+
+                                <span class="cov0" title="0">continue</span>
+                        }
+
+                        <span class="cov0" title="0">property := properties[options.name]
+                        if err := property.applyDefaults(value.Field(fieldNum)); err != nil </span><span class="cov0" title="0">{
+                                return errors.Wrapf(err, "on field %s", options.name)
+                        }</span>
+                }
+        }
+
+        <span class="cov0" title="0">return nil</span>
+}
+
+func GenerateSchema(value any) (*Schema, error) <span class="cov8" title="1">{
+        return makeSchema(reflect.TypeOf(value), "")
+}</span>
+
+func makeSchema(valueType reflect.Type, tag reflect.StructTag) (*Schema, error) <span class="cov8" title="1">{
+        resolvedType := indirectType(valueType)
+        ptr := reflect.New(resolvedType)
+        value := ptr.Elem()
+
+        var node yaml.Node
+        if err := node.Encode(ptr.Interface()); err != nil </span><span class="cov0" title="0">{
                 return nil, errors.Wrap(err, "encode")
         }</span>
 
-        <span class="cov8" title="1">var (
-                valueType = value.Type()
-                elemType  reflect.Type
-        )
-
+        <span class="cov8" title="1">var elemType reflect.Type
         var s Schema
         switch </span>{
         case node.Tag == "!!str":<span class="cov8" title="1">
                 s.Type = "string"
                 switch value.Interface().(type) </span>{
-                case regexp.Regexp:<span class="cov0" title="0">
-                        s.Format = "regex"</span>
-                case time.Duration:<span class="cov0" title="0">
+                case time.Duration:<span class="cov8" title="1">
                         s.Pattern = `(\d+h)?(\d+m)?(\d+s)?(\d+ms)?(\d+µs)?(\d+ns)?`</span>
-                case time.Time:<span class="cov0" title="0">
-                        s.Format = "date-time"</span>
                 default:<span class="cov8" title="1">
-                        if formatted, ok := value.Interface().(Formatted); ok </span><span class="cov0" title="0">{
+                        if formatted, ok := ptr.Interface().(formatted); ok </span><span class="cov0" title="0">{
                                 s.Format = formatted.SchemaFormat()
                         }</span>
-                        <span class="cov8" title="1">if patterned, ok := value.Interface().(Patterned); ok </span><span class="cov0" title="0">{
+                        <span class="cov8" title="1">if patterned, ok := ptr.Interface().(patterned); ok </span><span class="cov0" title="0">{
                                 s.Pattern = patterned.SchemaPattern()
                         }</span>
                 }
+
+        case node.Tag == "!!timestamp":<span class="cov8" title="1">
+                s.Type = "string"
+                s.Format = "date-time"</span>
 
         case node.Tag == "!!int":<span class="cov8" title="1">
                 switch </span>{
@@ -167,26 +221,26 @@ func makeSchema(source any, tag reflect.StructTag) (*Schema, error) <span class=
         case node.Tag == "!!float":<span class="cov0" title="0">
                 s.Type = "number"</span>
 
-        case node.Tag == "!!bool":<span class="cov0" title="0">
+        case node.Tag == "!!bool":<span class="cov8" title="1">
                 s.Type = "boolean"</span>
 
-        case node.Tag == "!!seq" &amp;&amp; (value.Kind() == reflect.Slice || value.Kind() == reflect.Array):<span class="cov8" title="1">
-                elemType = value.Type().Elem()
-                items, err := makeSchema(reflect.New(elemType).Interface(), tag)
+        case node.Tag == "!!seq" &amp;&amp; (resolvedType.Kind() == reflect.Slice || resolvedType.Kind() == reflect.Array):<span class="cov8" title="1">
+                elemType = valueType.Elem()
+                items, err := makeSchema(elemType, "")
                 if err != nil </span><span class="cov0" title="0">{
                         return nil, errors.Wrap(err, "generate items")
                 }</span>
 
                 <span class="cov8" title="1">s.Type = "array"
                 s.Items = items
-                if value.Kind() == reflect.Array </span><span class="cov8" title="1">{
-                        s.MinItems = pointer.To[uint64](uint64(value.Len()))
-                        s.MaxItems = pointer.To[uint64](uint64(value.Len()))
+                if resolvedType.Kind() == reflect.Array </span><span class="cov8" title="1">{
+                        s.MinItems = uint64(value.Len())
+                        s.MaxItems = pointer.To(uint64(value.Len()))
                 }</span>
 
-        case node.Tag == "!!map" &amp;&amp; value.Kind() == reflect.Map:<span class="cov8" title="1">
-                elemType = value.Type().Elem()
-                additionalProperties, err := makeSchema(reflect.New(elemType).Interface(), tag)
+        case node.Tag == "!!map" &amp;&amp; resolvedType.Kind() == reflect.Map:<span class="cov8" title="1">
+                elemType = resolvedType.Elem()
+                additionalProperties, err := makeSchema(elemType, "")
                 if err != nil </span><span class="cov0" title="0">{
                         return nil, errors.Wrap(err, "generate additionalProperties")
                 }</span>
@@ -194,8 +248,8 @@ func makeSchema(source any, tag reflect.StructTag) (*Schema, error) <span class=
                 <span class="cov8" title="1">s.Type = "object"
                 s.AdditionalProperties = additionalProperties</span>
 
-        case node.Tag == "!!map" &amp;&amp; value.Kind() == reflect.Struct:<span class="cov8" title="1">
-                properties, required, err := makeStructSchema(value)
+        case node.Tag == "!!map" &amp;&amp; resolvedType.Kind() == reflect.Struct:<span class="cov8" title="1">
+                properties, required, err := makeStructSchema(valueType)
                 if err != nil </span><span class="cov0" title="0">{
                         return nil, errors.Wrap(err, "generate properties &amp; required")
                 }</span>
@@ -207,7 +261,7 @@ func makeSchema(source any, tag reflect.StructTag) (*Schema, error) <span class=
         }
 
         <span class="cov8" title="1">if s.Type == "" </span><span class="cov0" title="0">{
-                return nil, errors.Errorf("unable to detect type for %s %T", node.Tag, source)
+                return nil, errors.Errorf("unable to detect type for %s %s", node.Tag, resolvedType)
         }</span>
 
         <span class="cov8" title="1">if err := applySchemaProps(&amp;s, tag, valueType, elemType); err != nil </span><span class="cov0" title="0">{
@@ -218,18 +272,13 @@ func makeSchema(source any, tag reflect.StructTag) (*Schema, error) <span class=
 }
 
 func applySchemaProps(s *Schema, tag reflect.StructTag, valueType, elemType reflect.Type) error <span class="cov8" title="1">{
-        schema := reflect.ValueOf(s)
-        for schema.Kind() == reflect.Pointer </span><span class="cov8" title="1">{
-                schema = reflect.Indirect(schema)
-        }</span>
-
-        <span class="cov8" title="1">schemaType := schema.Type()
+        schema := reflect.ValueOf(s).Elem()
+        schemaType := schema.Type()
         for fieldNum := 0; fieldNum &lt; schemaType.NumField(); fieldNum++ </span><span class="cov8" title="1">{
                 var (
                         field    = schemaType.Field(fieldNum)
                         propType string
                         isArray  bool
-                        aliases  []string
                 )
 
                 for i, option := range strings.Split(field.Tag.Get("prop"), ",") </span><span class="cov8" title="1">{
@@ -245,20 +294,10 @@ func applySchemaProps(s *Schema, tag reflect.StructTag, valueType, elemType refl
                         continue</span>
                 }
 
-                <span class="cov8" title="1">for _, option := range strings.Split(field.Tag.Get("yaml"), ",") </span><span class="cov8" title="1">{
-                        aliases = append(aliases, option)
-                        break</span>
-                }
+                <span class="cov8" title="1">aliases := []string{getYAMLOptions(field).name}
+                aliases = append(aliases, strings.Split(field.Tag.Get("alias"), ",")...)
 
-                <span class="cov8" title="1">for _, option := range strings.Split(field.Tag.Get("alias"), ",") </span><span class="cov8" title="1">{
-                        aliases = append(aliases, option)
-                }</span>
-
-                <span class="cov8" title="1">if len(aliases) == 0 </span><span class="cov0" title="0">{
-                        continue</span>
-                }
-
-                <span class="cov8" title="1">var prop string
+                var prop string
                 for _, alias := range aliases </span><span class="cov8" title="1">{
                         if tag, ok := tag.Lookup(alias); ok </span><span class="cov8" title="1">{
                                 prop = tag
@@ -270,17 +309,24 @@ func applySchemaProps(s *Schema, tag reflect.StructTag, valueType, elemType refl
                         continue</span>
                 }
 
-                <span class="cov8" title="1">if elemType == nil </span><span class="cov8" title="1">{
-                        elemType = valueType
-                }</span>
-
-                <span class="cov8" title="1">var fieldValue reflect.Value
+                <span class="cov8" title="1">targetField := schema.Field(fieldNum)
+                var fieldValue reflect.Value
                 if field.Type.String() == "interface {}" </span><span class="cov8" title="1">{
-                        if isArray </span><span class="cov8" title="1">{
+                        targetType := valueType
+                        if propType == "inner" &amp;&amp; elemType != nil </span><span class="cov8" title="1">{
+                                targetType = elemType
+                                if s.Type == "array" </span><span class="cov8" title="1">{
+                                        targetField = reflect.Indirect(reflect.ValueOf(s.Items)).Field(fieldNum)
+                                }</span> else<span class="cov0" title="0"> if s.Type == "object" &amp;&amp; s.AdditionalProperties != false </span><span class="cov0" title="0">{
+                                        targetField = reflect.Indirect(reflect.ValueOf(s.AdditionalProperties)).Field(fieldNum)
+                                }</span>
+                        }
+
+                        <span class="cov8" title="1">if isArray </span><span class="cov8" title="1">{
                                 prop = "[" + prop + "]"
-                                fieldValue = reflect.New(reflect.SliceOf(elemType))
+                                fieldValue = reflect.New(reflect.SliceOf(targetType))
                         }</span> else<span class="cov8" title="1"> {
-                                fieldValue = reflect.New(elemType)
+                                fieldValue = reflect.New(targetType)
                         }</span>
                 } else<span class="cov8" title="1"> {
                         fieldValue = reflect.New(field.Type)
@@ -291,56 +337,30 @@ func applySchemaProps(s *Schema, tag reflect.StructTag, valueType, elemType refl
                 }</span>
 
                 <span class="cov8" title="1">fieldValue = reflect.Indirect(fieldValue)
-                if s.Type == "array" &amp;&amp; propType == "inner" </span><span class="cov8" title="1">{
-                        reflect.Indirect(reflect.ValueOf(s.Items)).Field(fieldNum).Set(fieldValue)
-                }</span> else<span class="cov8" title="1"> if s.Type == "object" &amp;&amp; propType == "inner" &amp;&amp; s.AdditionalProperties != false </span><span class="cov0" title="0">{
-                        reflect.ValueOf(s.AdditionalProperties).Field(fieldNum).Set(fieldValue)
-                }</span> else<span class="cov8" title="1"> {
-                        schema.Field(fieldNum).Set(fieldValue)
-                }</span>
+                targetField.Set(fieldValue)</span>
         }
 
         <span class="cov8" title="1">return nil</span>
 }
 
-func makeStructSchema(value reflect.Value) (map[string]Schema, []string, error) <span class="cov8" title="1">{
+func makeStructSchema(valueType reflect.Type) (map[string]Schema, []string, error) <span class="cov8" title="1">{
         var (
-                properties = make(map[string]Schema)
-                required   = make([]string, 0)
-                valueType  = value.Type()
+                resolvedType = indirectType(valueType)
+                properties   = make(map[string]Schema)
+                required     []string
         )
 
-        for fieldNum := 0; fieldNum &lt; valueType.NumField(); fieldNum++ </span><span class="cov8" title="1">{
-                var (
-                        name      string
-                        inline    bool
-                        omitempty bool
-                )
-
-                field := valueType.Field(fieldNum)
+        for fieldNum := 0; fieldNum &lt; resolvedType.NumField(); fieldNum++ </span><span class="cov8" title="1">{
+                field := resolvedType.Field(fieldNum)
                 if !field.IsExported() </span><span class="cov0" title="0">{
                         continue</span>
                 }
 
-                <span class="cov8" title="1">for i, flag := range strings.Split(field.Tag.Get("yaml"), ",") </span><span class="cov8" title="1">{
-                        switch </span>{
-                        case i == 0:<span class="cov8" title="1">
-                                name = flag</span>
-                        case flag == "inline":<span class="cov8" title="1">
-                                inline = true</span>
-                        case flag == "omitempty":<span class="cov8" title="1">
-                                omitempty = true</span>
-                        }
-                }
-
-                <span class="cov8" title="1">if name == "" </span><span class="cov0" title="0">{
-                        name = field.Name
-                }</span>
-
-                <span class="cov8" title="1">if inline </span><span class="cov8" title="1">{
-                        embedded, err := makeSchema(reflect.New(field.Type).Interface(), "")
+                <span class="cov8" title="1">options := getYAMLOptions(field)
+                if options.inline </span><span class="cov8" title="1">{
+                        embedded, err := makeSchema(field.Type, "")
                         if err != nil </span><span class="cov0" title="0">{
-                                return nil, nil, errors.Wrapf(err, "generate embedded schema for %s", name)
+                                return nil, nil, errors.Wrapf(err, "generate embedded schema for %s", options.name)
                         }</span>
 
                         <span class="cov8" title="1">required = append(required, embedded.Required...)
@@ -351,23 +371,54 @@ func makeStructSchema(value reflect.Value) (map[string]Schema, []string, error) 
                         <span class="cov8" title="1">continue</span>
                 }
 
-                <span class="cov8" title="1">if name == "-" </span><span class="cov0" title="0">{
-                        continue</span>
-                }
-
-                <span class="cov8" title="1">if !omitempty </span><span class="cov8" title="1">{
-                        required = append(required, name)
+                <span class="cov8" title="1">if !options.omitempty </span><span class="cov8" title="1">{
+                        required = append(required, options.name)
                 }</span>
 
-                <span class="cov8" title="1">property, err := makeSchema(value.Field(fieldNum).Interface(), field.Tag)
+                <span class="cov8" title="1">property, err := makeSchema(resolvedType.Field(fieldNum).Type, field.Tag)
                 if err != nil </span><span class="cov0" title="0">{
-                        return nil, nil, errors.Wrapf(err, "generate schema for %s", name)
+                        return nil, nil, errors.Wrapf(err, "generate schema for %s", options.name)
                 }</span>
 
-                <span class="cov8" title="1">properties[name] = *property</span>
+                <span class="cov8" title="1">properties[options.name] = *property</span>
         }
 
         <span class="cov8" title="1">return properties, required, nil</span>
+}
+
+type yamlOptions struct {
+        name      string
+        omitempty bool
+        inline    bool
+}
+
+func getYAMLOptions(field reflect.StructField) (options yamlOptions) <span class="cov8" title="1">{
+        for i, option := range strings.Split(field.Tag.Get("yaml"), ",") </span><span class="cov8" title="1">{
+                switch </span>{
+                case i == 0:<span class="cov8" title="1">
+                        if len(option) &gt; 0 </span><span class="cov8" title="1">{
+                                options.name = option
+                        }</span> else<span class="cov8" title="1"> {
+                                options.name = field.Name
+                        }</span>
+
+                case option == "omitempty":<span class="cov8" title="1">
+                        options.omitempty = true</span>
+
+                case option == "inline":<span class="cov8" title="1">
+                        options.inline = true</span>
+                }
+        }
+
+        <span class="cov8" title="1">return</span>
+}
+
+func indirectType(typ reflect.Type) reflect.Type <span class="cov8" title="1">{
+        for typ.Kind() == reflect.Ptr </span><span class="cov8" title="1">{
+                typ = typ.Elem()
+        }</span>
+
+        <span class="cov8" title="1">return typ</span>
 }
 </pre>
 		
