@@ -55,17 +55,19 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/jfk9w-go/confi/codec.go (3.2%)</option>
+				<option value="file0">github.com/jfk9w-go/confi/codec.go (76.9%)</option>
 				
-				<option value="file1">github.com/jfk9w-go/confi/input.go (42.9%)</option>
+				<option value="file1">github.com/jfk9w-go/confi/confi.go (0.0%)</option>
 				
-				<option value="file2">github.com/jfk9w-go/confi/property.go (85.0%)</option>
+				<option value="file2">github.com/jfk9w-go/confi/input.go (42.9%)</option>
 				
-				<option value="file3">github.com/jfk9w-go/confi/schema.go (91.1%)</option>
+				<option value="file3">github.com/jfk9w-go/confi/property.go (85.0%)</option>
 				
-				<option value="file4">github.com/jfk9w-go/confi/source.go (86.7%)</option>
+				<option value="file4">github.com/jfk9w-go/confi/schema.go (91.1%)</option>
 				
-				<option value="file5">github.com/jfk9w-go/confi/source_provider.go (92.5%)</option>
+				<option value="file5">github.com/jfk9w-go/confi/source.go (86.7%)</option>
+				
+				<option value="file6">github.com/jfk9w-go/confi/source_provider.go (92.5%)</option>
 				
 				</select>
 			</div>
@@ -82,10 +84,8 @@
 		<pre class="file" id="file0" style="display: none">package confi
 
 import (
-        "bytes"
         "encoding/gob"
         "encoding/json"
-        "encoding/xml"
         "io"
 
         "github.com/pkg/errors"
@@ -97,82 +97,181 @@ type Codec struct {
         UnmarshalFn func(reader io.Reader, value any) error
 }
 
-func (c Codec) Marshal(value any, writer io.Writer) error <span class="cov0" title="0">{
+func (c Codec) Marshal(value any, writer io.Writer) error <span class="cov8" title="1">{
         data, err := yaml.Marshal(value)
         if err != nil </span><span class="cov0" title="0">{
                 return errors.Wrap(err, "marshal value to yaml")
         }</span>
 
-        <span class="cov0" title="0">values := make(map[string]any)
+        <span class="cov8" title="1">values := make(map[string]any)
         if err := yaml.Unmarshal(data, &amp;values); err != nil </span><span class="cov0" title="0">{
                 return errors.Wrap(err, "unmarshal values from yaml")
         }</span>
 
-        <span class="cov0" title="0">if err := c.MarshalFn(values, writer); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err := c.MarshalFn(values, writer); err != nil </span><span class="cov0" title="0">{
                 return errors.Wrap(err, "marshal values")
         }</span>
 
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
-func (c Codec) Unmarshal(reader io.Reader, value any) error <span class="cov0" title="0">{
+func (c Codec) Unmarshal(reader io.Reader, value any) error <span class="cov8" title="1">{
         values := make(map[string]any)
         if err := c.UnmarshalFn(reader, &amp;values); err != nil </span><span class="cov0" title="0">{
                 return errors.Wrap(err, "unmarshal values")
         }</span>
 
-        <span class="cov0" title="0">data, err := yaml.Marshal(values)
+        <span class="cov8" title="1">data, err := yaml.Marshal(values)
         if err != nil </span><span class="cov0" title="0">{
                 return errors.Wrap(err, "marshal values to yaml")
         }</span>
 
-        <span class="cov0" title="0">if err := yaml.Unmarshal(data, value); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err := yaml.Unmarshal(data, value); err != nil </span><span class="cov0" title="0">{
                 return errors.Wrap(err, "unmarshal value from yaml")
         }</span>
 
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 var JSON = Codec{
-        MarshalFn: func(value any, writer io.Writer) error <span class="cov0" title="0">{
+        MarshalFn: func(value any, writer io.Writer) error <span class="cov8" title="1">{
                 encoder := json.NewEncoder(writer)
                 encoder.SetIndent("", "  ")
                 return encoder.Encode(value)
         }</span>,
 
-        UnmarshalFn: func(reader io.Reader, value any) error <span class="cov0" title="0">{ return json.NewDecoder(reader).Decode(value) }</span>,
+        UnmarshalFn: func(reader io.Reader, value any) error <span class="cov8" title="1">{ return json.NewDecoder(reader).Decode(value) }</span>,
 }
 
 var YAML = Codec{
-        MarshalFn:   func(value any, writer io.Writer) error <span class="cov0" title="0">{ return yaml.NewEncoder(writer).Encode(value) }</span>,
+        MarshalFn:   func(value any, writer io.Writer) error <span class="cov8" title="1">{ return yaml.NewEncoder(writer).Encode(value) }</span>,
         UnmarshalFn: func(reader io.Reader, value any) error <span class="cov8" title="1">{ return yaml.NewDecoder(reader).Decode(value) }</span>,
 }
 
 var Gob = Codec{
-        MarshalFn:   func(value any, writer io.Writer) error <span class="cov0" title="0">{ return gob.NewEncoder(writer).Encode(value) }</span>,
-        UnmarshalFn: func(reader io.Reader, value any) error <span class="cov0" title="0">{ return gob.NewDecoder(reader).Decode(value) }</span>,
-}
-
-var XML = Codec{
-        MarshalFn: func(value any, writer io.Writer) error <span class="cov0" title="0">{
-                var b bytes.Buffer
-                enc := xml.NewEncoder(&amp;b)
-                enc.Indent("", "  ")
-                return enc.Encode(value)
-        }</span>,
-
-        UnmarshalFn: func(reader io.Reader, value any) error <span class="cov0" title="0">{ return xml.NewDecoder(reader).Decode(value) }</span>,
+        MarshalFn:   func(value any, writer io.Writer) error <span class="cov8" title="1">{ return gob.NewEncoder(writer).Encode(value) }</span>,
+        UnmarshalFn: func(reader io.Reader, value any) error <span class="cov8" title="1">{ return gob.NewDecoder(reader).Decode(value) }</span>,
 }
 
 var Codecs = map[string]Codec{
         "json": JSON,
         "yaml": YAML,
+        "yml":  YAML,
         "gob":  Gob,
-        "xml":  XML,
 }
 </pre>
 		
 		<pre class="file" id="file1" style="display: none">package confi
+
+import (
+        "context"
+        "io"
+        "os"
+        "strings"
+
+        "github.com/pkg/errors"
+        "gopkg.in/yaml.v3"
+)
+
+type App interface {
+        Stdout() io.Writer
+        Exit()
+}
+
+type defaultApp struct{}
+
+func (defaultApp) Stdout() io.Writer <span class="cov0" title="0">{ return os.Stdout }</span>
+func (defaultApp) Exit()             <span class="cov0" title="0">{ os.Exit(0) }</span>
+
+var DefaultApp App = defaultApp{}
+
+func Default[T any](ctx context.Context, appName string) (*T, error) <span class="cov0" title="0">{
+        replacer := strings.NewReplacer(`-`, `_`, `.`, `_`)
+        provider := &amp;DefaultSourceProvider{
+                EnvPrefix: replacer.Replace(appName) + "_",
+                Env:       os.Environ(),
+                Args:      os.Args[1:],
+                Stdin:     os.Stdin,
+        }
+
+        return Parse[T](ctx, provider, DefaultApp)
+}</span>
+
+func Parse[T any](ctx context.Context, provider SourceProvider, app App) (*T, error) <span class="cov0" title="0">{
+        sources, err := provider.GetSources(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "get sources")
+        }</span>
+
+        <span class="cov0" title="0">var value struct {
+                Config struct {
+                        Values string `yaml:"values,omitempty" doc:"Dump configuration values in specified format to stdin." enum:"json,yaml,gob"`
+                        Schema string `yaml:"schema,omitempty" doc:"Dump configuration schema in specified format to stdin." enum:"json,yaml,gob"`
+                } `yaml:"config,omitempty"`
+
+                Values T `yaml:",inline"`
+        }
+
+        schema, err := GenerateSchema(value)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrapf(err, "generate schema")
+        }</span>
+
+        <span class="cov0" title="0">for _, source := range sources </span><span class="cov0" title="0">{
+                values, err := source.GetValues(ctx)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, errors.Wrapf(err, "get values from %s", source)
+                }</span>
+
+                <span class="cov0" title="0">data, err := yaml.Marshal(specify(values))
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, errors.Wrapf(err, "marshal values from %s to yaml", source)
+                }</span>
+
+                <span class="cov0" title="0">if err := yaml.Unmarshal(data, &amp;value); err != nil </span><span class="cov0" title="0">{
+                        return nil, errors.Wrapf(err, "unmarshal values from %s from yaml", source)
+                }</span>
+        }
+
+        <span class="cov0" title="0">if err := schema.ApplyDefaults(&amp;value); err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "apply defaults")
+        }</span>
+
+        <span class="cov0" title="0">if err := dump(value.Config.Schema, schema, app); err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "dump schema")
+        }</span>
+
+        <span class="cov0" title="0">if err := dump(value.Config.Values, value.Values, app); err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "dump config")
+        }</span>
+
+        <span class="cov0" title="0">return &amp;value.Values, nil</span>
+}
+
+func dump(format string, value any, app App) error <span class="cov0" title="0">{
+        if format == "" </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov0" title="0">codec, ok := Codecs[format]
+        if !ok </span><span class="cov0" title="0">{
+                return errors.Errorf("no codec found for %s", format)
+        }</span>
+
+        <span class="cov0" title="0">if err := codec.Marshal(value, app.Stdout()); err != nil </span><span class="cov0" title="0">{
+                return errors.Wrapf(err, "write to stdout")
+        }</span>
+
+        <span class="cov0" title="0">app.Exit()
+        return nil</span>
+}
+
+func specify(value any) any <span class="cov0" title="0">{
+        return value
+}</span>
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package confi
 
 import (
         "io"
@@ -205,7 +304,7 @@ func CloseQuietly(value any) <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file2" style="display: none">package confi
+		<pre class="file" id="file3" style="display: none">package confi
 
 import (
         "bufio"
@@ -265,7 +364,7 @@ func readProperties(reader io.Reader) ([]Property, error) <span class="cov8" tit
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package confi
+		<pre class="file" id="file4" style="display: none">package confi
 
 import (
         "reflect"
@@ -632,7 +731,7 @@ func indirectType(typ reflect.Type) reflect.Type <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file4" style="display: none">package confi
+		<pre class="file" id="file5" style="display: none">package confi
 
 import (
         "context"
@@ -708,11 +807,11 @@ func (s InputSource) GetValues(ctx context.Context) (map[string]any, error) <spa
 }
 </pre>
 		
-		<pre class="file" id="file5" style="display: none">package confi
+		<pre class="file" id="file6" style="display: none">package confi
 
 import (
         "context"
-        "os"
+        "io"
         "path/filepath"
         "strings"
 
@@ -727,6 +826,7 @@ type DefaultSourceProvider struct {
         EnvPrefix string
         Env       []string
         Args      []string
+        Stdin     io.Reader
 }
 
 func (p *DefaultSourceProvider) GetSources(ctx context.Context) ([]Source, error) <span class="cov8" title="1">{
@@ -794,7 +894,7 @@ func (p *DefaultSourceProvider) GetSources(ctx context.Context) ([]Source, error
                                         stdin = nil
                                 }</span> else<span class="cov8" title="1"> {
                                         stdin = &amp;InputSource{
-                                                Input:  Reader{R: os.Stdin},
+                                                Input:  Reader{R: p.Stdin},
                                                 Format: prop.Value,
                                         }
                                 }</span>
