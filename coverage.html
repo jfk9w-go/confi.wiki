@@ -55,15 +55,15 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/jfk9w-go/confi/codec.go (76.9%)</option>
+				<option value="file0">github.com/jfk9w-go/confi/codec.go (66.7%)</option>
 				
-				<option value="file1">github.com/jfk9w-go/confi/confi.go (0.0%)</option>
+				<option value="file1">github.com/jfk9w-go/confi/confi.go (78.0%)</option>
 				
 				<option value="file2">github.com/jfk9w-go/confi/input.go (42.9%)</option>
 				
 				<option value="file3">github.com/jfk9w-go/confi/property.go (85.0%)</option>
 				
-				<option value="file4">github.com/jfk9w-go/confi/schema.go (91.1%)</option>
+				<option value="file4">github.com/jfk9w-go/confi/schema.go (90.1%)</option>
 				
 				<option value="file5">github.com/jfk9w-go/confi/source.go (86.7%)</option>
 				
@@ -159,33 +159,32 @@ var Codecs = map[string]Codec{
         "yml":  YAML,
         "gob":  Gob,
 }
+
+type Format string
+
+func (f Format) SchemaEnum() any <span class="cov0" title="0">{
+        var formats []string
+        for format := range Codecs </span><span class="cov0" title="0">{
+                formats = append(formats, format)
+        }</span>
+
+        <span class="cov0" title="0">return formats</span>
+}
 </pre>
 		
 		<pre class="file" id="file1" style="display: none">package confi
 
 import (
         "context"
-        "io"
         "os"
+        "strconv"
         "strings"
 
         "github.com/pkg/errors"
         "gopkg.in/yaml.v3"
 )
 
-type App interface {
-        Stdout() io.Writer
-        Exit()
-}
-
-type defaultApp struct{}
-
-func (defaultApp) Stdout() io.Writer <span class="cov0" title="0">{ return os.Stdout }</span>
-func (defaultApp) Exit()             <span class="cov0" title="0">{ os.Exit(0) }</span>
-
-var DefaultApp App = defaultApp{}
-
-func Default[T any](ctx context.Context, appName string) (*T, error) <span class="cov0" title="0">{
+func Get[T any](ctx context.Context, appName string) (*T, *Schema, error) <span class="cov0" title="0">{
         replacer := strings.NewReplacer(`-`, `_`, `.`, `_`)
         provider := &amp;DefaultSourceProvider{
                 EnvPrefix: replacer.Replace(appName) + "_",
@@ -194,81 +193,79 @@ func Default[T any](ctx context.Context, appName string) (*T, error) <span class
                 Stdin:     os.Stdin,
         }
 
-        return Parse[T](ctx, provider, DefaultApp)
+        return FromProvider[T](ctx, provider)
 }</span>
 
-func Parse[T any](ctx context.Context, provider SourceProvider, app App) (*T, error) <span class="cov0" title="0">{
+func FromProvider[T any](ctx context.Context, provider SourceProvider) (*T, *Schema, error) <span class="cov8" title="1">{
         sources, err := provider.GetSources(ctx)
         if err != nil </span><span class="cov0" title="0">{
-                return nil, errors.Wrap(err, "get sources")
+                return nil, nil, errors.Wrap(err, "get sources")
         }</span>
 
-        <span class="cov0" title="0">var value struct {
-                Config struct {
-                        Values string `yaml:"values,omitempty" doc:"Dump configuration values in specified format to stdin." enum:"json,yaml,gob"`
-                        Schema string `yaml:"schema,omitempty" doc:"Dump configuration schema in specified format to stdin." enum:"json,yaml,gob"`
-                } `yaml:"config,omitempty"`
+        <span class="cov8" title="1">var config T
 
-                Values T `yaml:",inline"`
-        }
-
-        schema, err := GenerateSchema(value)
+        schema, err := GenerateSchema(config)
         if err != nil </span><span class="cov0" title="0">{
-                return nil, errors.Wrapf(err, "generate schema")
+                return nil, nil, errors.Wrapf(err, "generate schema")
         }</span>
 
-        <span class="cov0" title="0">for _, source := range sources </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">for _, source := range sources </span><span class="cov8" title="1">{
                 values, err := source.GetValues(ctx)
                 if err != nil </span><span class="cov0" title="0">{
-                        return nil, errors.Wrapf(err, "get values from %s", source)
+                        return nil, nil, errors.Wrapf(err, "get values from %s", source)
                 }</span>
 
-                <span class="cov0" title="0">data, err := yaml.Marshal(specify(values))
+                <span class="cov8" title="1">data, err := yaml.Marshal(SpecifyType(values))
                 if err != nil </span><span class="cov0" title="0">{
-                        return nil, errors.Wrapf(err, "marshal values from %s to yaml", source)
+                        return nil, nil, errors.Wrapf(err, "marshal values from %s to yaml", source)
                 }</span>
 
-                <span class="cov0" title="0">if err := yaml.Unmarshal(data, &amp;value); err != nil </span><span class="cov0" title="0">{
-                        return nil, errors.Wrapf(err, "unmarshal values from %s from yaml", source)
+                <span class="cov8" title="1">if err := yaml.Unmarshal(data, &amp;config); err != nil </span><span class="cov0" title="0">{
+                        return nil, nil, errors.Wrapf(err, "unmarshal values from %s from yaml", source)
                 }</span>
         }
 
-        <span class="cov0" title="0">if err := schema.ApplyDefaults(&amp;value); err != nil </span><span class="cov0" title="0">{
-                return nil, errors.Wrap(err, "apply defaults")
+        <span class="cov8" title="1">if err := schema.ApplyDefaults(&amp;config); err != nil </span><span class="cov0" title="0">{
+                return nil, nil, errors.Wrap(err, "apply defaults")
         }</span>
 
-        <span class="cov0" title="0">if err := dump(value.Config.Schema, schema, app); err != nil </span><span class="cov0" title="0">{
-                return nil, errors.Wrap(err, "dump schema")
-        }</span>
-
-        <span class="cov0" title="0">if err := dump(value.Config.Values, value.Values, app); err != nil </span><span class="cov0" title="0">{
-                return nil, errors.Wrap(err, "dump config")
-        }</span>
-
-        <span class="cov0" title="0">return &amp;value.Values, nil</span>
+        <span class="cov8" title="1">return &amp;config, schema, nil</span>
 }
 
-func dump(format string, value any, app App) error <span class="cov0" title="0">{
-        if format == "" </span><span class="cov0" title="0">{
-                return nil
-        }</span>
+func SpecifyType(value any) any <span class="cov8" title="1">{
+        switch typed := value.(type) </span>{
+        case string:<span class="cov8" title="1">
+                if v, err := strconv.ParseBool(typed); err == nil </span><span class="cov8" title="1">{
+                        return v
+                }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseUint(typed, 10, 64); err == nil </span><span class="cov8" title="1">{
+                        return v
+                }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseInt(typed, 10, 64); err == nil </span><span class="cov8" title="1">{
+                        return v
+                }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseFloat(typed, 64); err == nil </span><span class="cov8" title="1">{
+                        return v
+                }</span>
 
-        <span class="cov0" title="0">codec, ok := Codecs[format]
-        if !ok </span><span class="cov0" title="0">{
-                return errors.Errorf("no codec found for %s", format)
-        }</span>
+                <span class="cov8" title="1">return value</span>
 
-        <span class="cov0" title="0">if err := codec.Marshal(value, app.Stdout()); err != nil </span><span class="cov0" title="0">{
-                return errors.Wrapf(err, "write to stdout")
-        }</span>
+        case []any:<span class="cov8" title="1">
+                values := make([]any, len(typed))
+                for i, value := range typed </span><span class="cov8" title="1">{
+                        values[i] = SpecifyType(value)
+                }</span>
 
-        <span class="cov0" title="0">app.Exit()
-        return nil</span>
+                <span class="cov8" title="1">return values</span>
+
+        case map[string]any:<span class="cov8" title="1">
+                values := make(map[any]any, len(typed))
+                for key, value := range typed </span><span class="cov8" title="1">{
+                        values[SpecifyType(key)] = SpecifyType(value)
+                }</span>
+
+                <span class="cov8" title="1">return values</span>
+        }
+
+        <span class="cov8" title="1">return value</span>
 }
-
-func specify(value any) any <span class="cov0" title="0">{
-        return value
-}</span>
 </pre>
 		
 		<pre class="file" id="file2" style="display: none">package confi
@@ -384,6 +381,10 @@ type patterned interface {
         SchemaPattern() string
 }
 
+type enum interface {
+        SchemaEnum() any
+}
+
 type Schema struct {
         Type                 string            `yaml:"type"`
         Items                *Schema           `yaml:"items,omitempty"`
@@ -420,9 +421,14 @@ func (s *Schema) ApplyDefaults(source any) error <span class="cov8" title="1">{
 
 func (s *Schema) applyDefaults(value reflect.Value) error <span class="cov8" title="1">{
         if s.Default != nil &amp;&amp; value.IsZero() </span><span class="cov8" title="1">{
-                value.Set(reflect.ValueOf(s.Default))
-                return nil
-        }</span>
+                if !value.CanAddr() </span><span class="cov0" title="0">{
+                        return errors.New(
+                                `unable to set default value for unaddressable value (use pointer values if this is in a map or remove "default" tag)`)
+                }</span>
+
+                <span class="cov8" title="1">value.Set(reflect.ValueOf(s.Default))
+                return nil</span>
+        }
 
         <span class="cov8" title="1">if value.Kind() == reflect.Ptr </span><span class="cov8" title="1">{
                 if value.IsNil() </span><span class="cov8" title="1">{
@@ -512,6 +518,10 @@ func makeSchema(valueType reflect.Type, tag reflect.StructTag) (*Schema, error) 
 
                         <span class="cov8" title="1">if patterned, ok := sourceValue.Interface().(patterned); ok </span><span class="cov8" title="1">{
                                 s.Pattern = patterned.SchemaPattern()
+                        }</span>
+
+                        <span class="cov8" title="1">if enum, ok := sourceValue.Interface().(enum); ok </span><span class="cov0" title="0">{
+                                s.Enum = enum.SchemaEnum()
                         }</span>
                 }
 
