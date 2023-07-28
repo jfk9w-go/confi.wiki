@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/jfk9w-go/confi/codec.go (66.7%)</option>
+				<option value="file0">github.com/jfk9w-go/confi/codec.go (68.8%)</option>
 				
 				<option value="file1">github.com/jfk9w-go/confi/confi.go (78.0%)</option>
 				
@@ -144,7 +144,12 @@ var JSON = Codec{
 }
 
 var YAML = Codec{
-        MarshalFn:   func(value any, writer io.Writer) error <span class="cov8" title="1">{ return yaml.NewEncoder(writer).Encode(value) }</span>,
+        MarshalFn: func(value any, writer io.Writer) error <span class="cov8" title="1">{
+                encoder := yaml.NewEncoder(writer)
+                encoder.SetIndent(2)
+                return encoder.Encode(value)
+        }</span>,
+
         UnmarshalFn: func(reader io.Reader, value any) error <span class="cov8" title="1">{ return yaml.NewDecoder(reader).Decode(value) }</span>,
 }
 
