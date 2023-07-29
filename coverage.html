@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/jfk9w-go/confi/codec.go (68.8%)</option>
 				
-				<option value="file1">github.com/jfk9w-go/confi/confi.go (78.0%)</option>
+				<option value="file1">github.com/jfk9w-go/confi/confi.go (76.7%)</option>
 				
 				<option value="file2">github.com/jfk9w-go/confi/input.go (42.9%)</option>
 				
@@ -240,8 +240,10 @@ func FromProvider[T any](ctx context.Context, provider SourceProvider) (*T, *Sch
 func SpecifyType(value any) any <span class="cov8" title="1">{
         switch typed := value.(type) </span>{
         case string:<span class="cov8" title="1">
-                if v, err := strconv.ParseBool(typed); err == nil </span><span class="cov8" title="1">{
-                        return v
+                if strings.EqualFold("true", typed) </span><span class="cov8" title="1">{
+                        return true
+                }</span> else<span class="cov8" title="1"> if strings.EqualFold("false", typed) </span><span class="cov0" title="0">{
+                        return false
                 }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseUint(typed, 10, 64); err == nil </span><span class="cov8" title="1">{
                         return v
                 }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseInt(typed, 10, 64); err == nil </span><span class="cov8" title="1">{
