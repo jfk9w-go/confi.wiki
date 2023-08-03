@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/jfk9w-go/confi/codec.go (68.8%)</option>
 				
-				<option value="file1">github.com/jfk9w-go/confi/confi.go (76.7%)</option>
+				<option value="file1">github.com/jfk9w-go/confi/confi.go (80.4%)</option>
 				
 				<option value="file2">github.com/jfk9w-go/confi/input.go (42.9%)</option>
 				
@@ -237,41 +237,49 @@ func FromProvider[T any](ctx context.Context, provider SourceProvider) (*T, *Sch
         <span class="cov8" title="1">return &amp;config, schema, nil</span>
 }
 
-func SpecifyType(value any) any <span class="cov8" title="1">{
-        switch typed := value.(type) </span>{
+func testFloat(source string, target float64) bool <span class="cov8" title="1">{
+        tokens := strings.Split(source, ".")
+        var prec int
+        if len(tokens) &gt; 1 </span><span class="cov8" title="1">{
+                prec = len(tokens[1])
+        }</span>
+
+        <span class="cov8" title="1">return strconv.FormatFloat(target, 'f', prec, 64) == source</span>
+}
+
+func SpecifyType(source any) any <span class="cov8" title="1">{
+        switch source := source.(type) </span>{
         case string:<span class="cov8" title="1">
-                if strings.EqualFold("true", typed) </span><span class="cov8" title="1">{
+                if target, err := strconv.ParseBool(source); err == nil &amp;&amp; strconv.FormatBool(target) == source </span><span class="cov8" title="1">{
                         return true
-                }</span> else<span class="cov8" title="1"> if strings.EqualFold("false", typed) </span><span class="cov0" title="0">{
-                        return false
-                }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseUint(typed, 10, 64); err == nil </span><span class="cov8" title="1">{
-                        return v
-                }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseInt(typed, 10, 64); err == nil </span><span class="cov8" title="1">{
-                        return v
-                }</span> else<span class="cov8" title="1"> if v, err := strconv.ParseFloat(typed, 64); err == nil </span><span class="cov8" title="1">{
-                        return v
+                }</span> else<span class="cov8" title="1"> if target, err := strconv.ParseUint(source, 10, 64); err == nil &amp;&amp; strconv.FormatUint(target, 10) == source </span><span class="cov8" title="1">{
+                        return target
+                }</span> else<span class="cov8" title="1"> if target, err := strconv.ParseInt(source, 10, 64); err == nil &amp;&amp; strconv.FormatInt(target, 10) == source </span><span class="cov8" title="1">{
+                        return target
+                }</span> else<span class="cov8" title="1"> if target, err := strconv.ParseFloat(source, 64); err == nil &amp;&amp; testFloat(source, target) </span><span class="cov8" title="1">{
+                        return target
                 }</span>
 
-                <span class="cov8" title="1">return value</span>
+                <span class="cov8" title="1">return source</span>
 
         case []any:<span class="cov8" title="1">
-                values := make([]any, len(typed))
-                for i, value := range typed </span><span class="cov8" title="1">{
-                        values[i] = SpecifyType(value)
+                target := make([]any, len(source))
+                for i, value := range source </span><span class="cov8" title="1">{
+                        target[i] = SpecifyType(value)
                 }</span>
 
-                <span class="cov8" title="1">return values</span>
+                <span class="cov8" title="1">return target</span>
 
         case map[string]any:<span class="cov8" title="1">
-                values := make(map[any]any, len(typed))
-                for key, value := range typed </span><span class="cov8" title="1">{
-                        values[SpecifyType(key)] = SpecifyType(value)
+                target := make(map[any]any, len(source))
+                for key, value := range source </span><span class="cov8" title="1">{
+                        target[SpecifyType(key)] = SpecifyType(value)
                 }</span>
 
-                <span class="cov8" title="1">return values</span>
+                <span class="cov8" title="1">return target</span>
         }
 
-        <span class="cov8" title="1">return value</span>
+        <span class="cov8" title="1">return source</span>
 }
 </pre>
 		
